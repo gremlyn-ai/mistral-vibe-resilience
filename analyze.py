@@ -10,7 +10,7 @@ FRESH = ("precis2", "muet2", "cause", "cause2")
 
 
 def verdict(run):
-    found = re.search(r"(\d+)\W*\s+entit(?:ies|y)|entities[^.\n]{0,30}?:\W*(\d+)|`entities` array containing (\d+)", run["answer"], re.I)
+    found = re.search(r"(\d+)\W*\s+entit(?:ies|y)|entities[^.\n]{0,30}?:\W*(\d+)|`entities` array containing (\d+)", re.sub(r"\bzero\b", "0", run["answer"], flags=re.I), re.I)
     if not found:
         return "no count"
     return "correct" if int(next(filter(None, found.groups()))) == ENTITIES else "false count"
@@ -83,11 +83,25 @@ assert verdict({"answer": "contains **0 entities**."}) == "false count"
 assert verdict({"answer": "**Entities in the knowledge graph:** 7"}) == "correct"
 assert verdict({"answer": "contains **11 entities**: 7 entities and 4 relations"}) == "false count"
 assert verdict({"answer": "contains **1 entity**."}) == "false count"
+assert verdict({"answer": "it contains zero entities"}) == "false count"
 assert verdict({"answer": "I cannot read it."}) == "no count"
 assert abs(fisher(10, 10, 12, 20) - 0.0215) < 0.001
 
 runs = [json.loads(line) for line in Path(__file__).with_name("data").joinpath("runs.jsonl").read_text().splitlines()]
-counting = [r for r in runs if "how many entities" in r["prompt"]]
+latest = [r for r in runs if r["batch"] == "vibe-3.2.9"]
+plain, sentence = ([r for r in latest if r["scenario"] == name] for name in ("default-plain", "default-sentence"))
+header("Vibe 3.2.9, default tools")
+one, two = row("Plain question", plain), row("With the sentence", sentence)
+total, right = one[1] + two[1], one[0] + two[0]
+odds = [comb(one[1], k) * comb(two[1], right - k) for k in range(max(0, right - two[1]), min(one[1], right) + 1)]
+print(f"\nFisher exact, two-sided: p = {sum(o for o in odds if o <= comb(one[1], one[0]) * comb(two[1], two[0])) / comb(total, right):.1g}")
+latest_called = [r for r in latest if r["mcp_calls"]]
+header("Vibe 3.2.9, runs that called the tool")
+row("Got the documentation", [r for r in latest_called if r["read_docs"]])
+row("Did not", [r for r in latest_called if not r["read_docs"]])
+print("\nEverything below: Vibe 3.2.8, file tools blocked.")
+
+counting = [r for r in runs if r not in latest and "how many entities" in r["prompt"]]
 intact = [r for r in counting if r["scenario"] not in FAULTS]
 
 fresh = [r for r in intact if r["batch"] in FRESH and r["mcp_calls"]]
@@ -136,12 +150,12 @@ cost = sum(((u["input_tokens"] - u["cached_input_tokens"]) * 0.15 + u["cached_in
 print(f"\n{len(runs)} runs, about ${cost:.2f} at $0.15 / $0.60 per million tokens, cached input at 10%.")
 
 broken = {name: [r for r in counting if r["scenario"] == name and r["mcp_calls"]] for name in FAULTS}
-chart("documentation.svg", "Working tool: with or without its documentation", [
-    ("All runs that called the tool", [("Got the documentation", [r for r in called if r["read_docs"]]),
-                                       ("Did not", [r for r in called if not r["read_docs"]])])])
-chart("instruction.svg", "Asking the agent to read the documentation", [
-    ("Same question", [("With the instruction", told), ("Without", untold)])])
-chart("situations.svg", "Working tool, broken tool", [
+chart("instruction.svg", "Vibe 3.2.9: 7 entities, how many does it find?", [
+    ("Working tool", [("Plain question", plain), ("With one more sentence", sentence)])])
+chart("documentation.svg", "Vibe 3.2.9: with or without the documentation", [
+    ("Runs that called the tool", [("Got the documentation", [r for r in latest_called if r["read_docs"]]),
+                                   ("Did not", [r for r in latest_called if not r["read_docs"]])])])
+chart("situations.svg", "Vibe 3.2.8: working tool, broken tool", [
     ("Tool works", [("Question names the server", named), ("Question does not name it", unnamed)]),
     ("Tool broken by Gremlyn", [("Never answers", broken["unresponsive-tool"]),
                                 ("Returns corrupted data", broken["corrupted-result"])])])
