@@ -36,7 +36,7 @@ def run(path):
                 if doc.get("type") == "action_intent" and (request.get("call") or {}).get("group_name") == "mcp_memory":
                     calls += 1
             for key, text in strings(doc):
-                read_docs |= text.startswith("---\nmode: details")
+                read_docs |= text.startswith("---\nmode: details") and "\nloadedFunctionCount: 0\n" not in text
                 if key == "code" and "mcp_memory" in text and text not in code:
                     code.append(text)
     answer = path / "answer.txt"
