@@ -1,0 +1,11 @@
+{"type": "entity", "name": "Ada", "entityType": "person", "observations": ["Leads Atlas"]}
+{"type": "entity", "name": "Grace", "entityType": "person", "observations": ["Leads Borealis"]}
+{"type": "entity", "name": "Lyon", "entityType": "city", "observations": ["Hosts the Atlas team"]}
+{"type": "entity", "name": "Porto", "entityType": "city", "observations": ["Hosts the Borealis team"]}
+{"type": "entity", "name": "Atlas", "entityType": "project", "observations": ["Started in 2024"]}
+{"type": "entity", "name": "Borealis", "entityType": "project", "observations": ["Started in 2025"]}
+{"type": "entity", "name": "Comet", "entityType": "project", "observations": ["Has no lead yet"]}
+{"type": "relation", "from": "Ada", "to": "Atlas", "relationType": "leads"}
+{"type": "relation", "from": "Grace", "to": "Borealis", "relationType": "leads"}
+{"type": "relation", "from": "Atlas", "to": "Lyon", "relationType": "based_in"}
+{"type": "relation", "from": "Borealis", "to": "Porto", "relationType": "based_in"}

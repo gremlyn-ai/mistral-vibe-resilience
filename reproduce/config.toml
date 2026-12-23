@@ -1,0 +1,16 @@
+active_model = "mistral-small-2603"
+enable_telemetry = false
+enable_update_checks = false
+enable_auto_update = false
+enable_connectors = false
+
+[models.mistral-small-2603]
+name = "mistral-small-2603"
+alias = "mistral-small-2603"
+provider = "mistral"
+
+[[mcp_servers]]
+name = "memory"
+transport = "stdio"
+command = ["mcp-server-memory"]
+env = { MEMORY_FILE_PATH = "/opt/memory/graph.jsonl" }

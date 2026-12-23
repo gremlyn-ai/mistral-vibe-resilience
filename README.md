@@ -4,6 +4,17 @@ An MCP server holds a graph of 7 entities. I ask Mistral Small, running in Mistr
 
 Even when the server works, the agent sometimes answers 0. In this setup, one more sentence in the question makes it much rarer.
 
+## What these runs add
+
+Vibe already tells the model to load a function's documentation "before its first use". The server already declares the `entities` field in its output schema. I found no public issue or measurement of what happens when the model does not follow the instruction. In these runs:
+
+- **It often skips it.** Without a reminder in the question, 51 of the 122 runs that called the tool did so without its documentation.
+- **Skipping it is costly.** 17 of those 51 runs gave a wrong count. With the documentation, it was 2 of 143 over all runs.
+- **Nothing signals the mistake.** 16 of the 17 answers of 0 are stated as fact, with no warning. Two even report 0 entities and 4 relations between them.
+- **Repeating the instruction in the question helps.** In the main test, correct answers went from 43 to 57 out of 60.
+
+So the open question is not whether to tell the model, but whether Vibe should enforce it: load the output type before the first call, or report an error when the program reads a field the schema does not declare. I have not tested either.
+
 ## Without the documentation, it guesses
 
 ![When the agent got the tool's documentation, 141 of 143 answers were correct. When it did not, 40 of 58 were.](charts/documentation.svg)
@@ -23,7 +34,7 @@ No run that got the documentation answered 0. Their two errors were different: o
 
 ## One sentence helps
 
-"Look up the documentation of a tool function before you call it."
+"Look up the documentation of a tool function before you call it." Vibe's own prompt already says much the same.
 
 ![With the instruction, 57 of 60 answers were correct, 2 were wrong and 1 gave no count. Without it, 43 were correct, 7 were wrong and 10 gave no count.](charts/instruction.svg)
 

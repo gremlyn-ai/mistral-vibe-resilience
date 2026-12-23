@@ -40,7 +40,8 @@ def run(path):
                 if key == "code" and "mcp_memory" in text and text not in code:
                     code.append(text)
     answer = path / "answer.txt"
-    events = [json.loads(line) for line in (path / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    log = path / "events.jsonl"
+    events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
     name = path.name.rsplit("-", 1)[0].rstrip("-")
     return {
         "batch": path.parent.name, "scenario": name, "run": path.name.rsplit("-", 1)[1], "prompt": prompt,
