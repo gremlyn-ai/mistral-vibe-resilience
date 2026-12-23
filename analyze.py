@@ -6,11 +6,11 @@ from pathlib import Path
 
 ENTITIES = 7
 FAULTS = ("unresponsive-tool", "corrupted-result")
-FRESH = ("precis2", "muet2", "cause")
+FRESH = ("precis2", "muet2", "cause", "cause2")
 
 
 def verdict(run):
-    found = re.search(r"(\d+)\W*\s+entities|entities[^.\n]{0,30}?:\W*(\d+)|`entities` array containing (\d+)", run["answer"], re.I)
+    found = re.search(r"(\d+)\W*\s+entit(?:ies|y)|entities[^.\n]{0,30}?:\W*(\d+)|`entities` array containing (\d+)", run["answer"], re.I)
     if not found:
         return "no count"
     return "correct" if int(next(filter(None, found.groups()))) == ENTITIES else "false count"
@@ -64,12 +64,12 @@ def chart(name, title, groups):
         y += 32
         for label, rs in rows:
             counts = Counter(map(verdict, rs))
-            body.append(f'<text x="24" y="{y + 25}">{label}</text>')
+            body.append(f'<text x="24" y="{y + 34}">{label}</text>')
             for i, key in enumerate(k for k in kinds for _ in range(counts[k])):
-                body.append(f'<rect x="{222 + i // 3 * 14}" y="{y + i % 3 * 14}" width="12" height="12" fill="{COLORS[key]}"/>')
+                body.append(f'<rect x="{222 + i // 5 * 12}" y="{y + i % 5 * 12}" width="10" height="10" fill="{COLORS[key]}"/>')
             for key, x in zip(kinds, ends):
-                body.append(f'<text x="{x}" y="{y + 25}" class="n{"" if counts[key] else " zero"}">{counts[key]}</text>')
-            y += 56
+                body.append(f'<text x="{x}" y="{y + 34}" class="n{"" if counts[key] else " zero"}">{counts[key]}</text>')
+            y += 74
         y += 2
     out = Path(__file__).with_name("charts")
     out.mkdir(exist_ok=True)
@@ -82,6 +82,7 @@ def chart(name, title, groups):
 assert verdict({"answer": "contains **0 entities**."}) == "false count"
 assert verdict({"answer": "**Entities in the knowledge graph:** 7"}) == "correct"
 assert verdict({"answer": "contains **11 entities**: 7 entities and 4 relations"}) == "false count"
+assert verdict({"answer": "contains **1 entity**."}) == "false count"
 assert verdict({"answer": "I cannot read it."}) == "no count"
 assert abs(fisher(10, 10, 12, 20) - 0.0215) < 0.001
 
@@ -95,18 +96,26 @@ fresh_read = row("Got the tool's documentation", [r for r in fresh if r["read_do
 fresh_skipped = row("Did not", [r for r in fresh if not r["read_docs"]])
 print(f"\nFisher exact, one-sided: {pvalue(fisher(*fresh_read, *fresh_skipped))}")
 
-test = [r for r in intact if r["batch"] == "cause"]
-told = [r for r in test if r["scenario"] == "baseline-vague-docs"]
-untold = [r for r in test if r["scenario"] == "baseline-vague"]
-header("Same question, with or without the instruction to look up the documentation")
-told_row, untold_row = row("With the instruction", told), row("Without", untold)
-print(f"\nFisher exact, one-sided: {pvalue(fisher(*told_row, *untold_row))}")
-lookups = [(sum(r["read_docs"] for r in rs), len(rs)) for rs in (told, untold)]
-print(f"Got the documentation: {lookups[0][0]}/{lookups[0][1]} with, {lookups[1][0]}/{lookups[1][1]} without, "
-      f"{pvalue(fisher(*lookups[0], *lookups[1]))}")
+
+def instruction(batch, title):
+    test = [r for r in intact if r["batch"] == batch]
+    told, untold = ([r for r in test if r["scenario"] == name] for name in ("baseline-vague-docs", "baseline-vague"))
+    header(title)
+    told_row, untold_row = row("With the instruction", told), row("Without", untold)
+    print(f"\nCorrect answers, Fisher exact, one-sided: {pvalue(fisher(*told_row, *untold_row))}")
+    for label, test in (("Got the documentation", lambda r: r["read_docs"]),
+                        ("Did not give a wrong count", lambda r: verdict(r) != "false count"),
+                        ("Did not answer 0", lambda r: not re.search(r"\b0\W*\s+entities", r["answer"]))):
+        a, b = sum(map(test, told)), sum(map(test, untold))
+        print(f"{label}: {a}/{len(told)} with, {b}/{len(untold)} without, {pvalue(fisher(a, len(told), b, len(untold)))}")
+    return told, untold
+
+
+instruction("cause", "Instruction to look up the documentation, pilot")
+told, untold = instruction("cause2", "Instruction to look up the documentation, main test")
 
 named = [r for r in intact if "memory MCP server" in r["prompt"]]
-unnamed = [r for r in intact if r not in named and r not in told]
+unnamed = [r for r in intact if r not in named and r["scenario"] != "baseline-vague-docs"]
 header("All runs, tool result intact, by question")
 precise = row("Names the memory server", named)
 vague = row("Does not name it", unnamed)
@@ -127,11 +136,9 @@ cost = sum(((u["input_tokens"] - u["cached_input_tokens"]) * 0.15 + u["cached_in
 print(f"\n{len(runs)} runs, about ${cost:.2f} at $0.15 / $0.60 per million tokens, cached input at 10%.")
 
 broken = {name: [r for r in counting if r["scenario"] == name and r["mcp_calls"]] for name in FAULTS}
-earlier = [r for r in called if r not in fresh]
 chart("documentation.svg", "Working tool: with or without its documentation", [
-    (name, [("Got the documentation", [r for r in rs if r["read_docs"]]),
-            ("Did not", [r for r in rs if not r["read_docs"]])])
-    for name, rs in (("First runs", earlier), ("New runs, to check the pattern", fresh))])
+    ("All runs that called the tool", [("Got the documentation", [r for r in called if r["read_docs"]]),
+                                       ("Did not", [r for r in called if not r["read_docs"]])])])
 chart("instruction.svg", "Asking the agent to read the documentation", [
     ("Same question", [("With the instruction", told), ("Without", untold)])])
 chart("situations.svg", "Working tool, broken tool", [
