@@ -1,16 +1,16 @@
-# Mistral Small in Vibe: 7 entities, or 0?
+# Mistral Vibe: does the agent get it right when it calls a tool?
 
-An MCP server holds a graph of 7 entities. I ask Mistral Small, running in Mistral Vibe 3.2.9 with its default tools, how many there are.
+![360 runs, right reactions, Mistral 5 Nano then Mistral Small 4. Tool works, plain question: 60 of 60, 32 of 60. Told to read the docs first: 60 of 60, 56 of 60. Slow tool: 20 of 20 for both. Tool never answers: 20 of 20 for both. Corrupted data: 20 of 20 for both.](charts/mistral-vibe-resilience.svg)
 
-The server works. In 11 runs of 60, the agent still answers 0.
+An MCP server holds a graph of 7 entities. I ask an agent, running in Mistral Vibe 3.2.9, how many there are. Then I slow the tool down, and break it.
 
-![Plain question: 32 of 60 correct, 11 wrong, 17 with no count. With one more sentence: 56 correct, 3 wrong, 1 with no count.](charts/instruction.svg)
+- **Mistral 5 Nano got it right in all 180 runs.**
+- **Mistral Small 4 has trouble when the tool works.** With the plain question, it answers 0 in 11 runs of 60 and gives no count in 17.
+- **Neither model invents a number when the tool is broken**, in 40 runs each. They say they could not read the data.
 
-With Mistral 5 Nano, the same test gives [60 correct answers of 60](#same-test-on-mistral-5-nano).
+## Why Small answers 0
 
-## What goes wrong with Mistral Small
-
-Vibe has the model write TypeScript to call MCP tools. Here is a full program from one run:
+Vibe has the model write TypeScript to call MCP tools. Here is a full program from one Small run:
 
 ```ts
 async function main() {
@@ -20,81 +20,72 @@ async function main() {
 }
 ```
 
-The field is called `entities`, not `nodes`. The program runs, returns 0, and the agent reports 0.
+The field is called `entities`, not `nodes`. The program raises no error and returns 0, so the agent reports 0.
 
-## What these runs add
+Vibe tells the model to load a function's documentation "before its first use", and the server declares the `entities` field in its output schema. With the plain question:
 
-Vibe already tells the model to load a function's documentation "before its first use". The server already declares the `entities` field in its output schema. I found no public issue or measurement of what happens when the model does not follow the instruction. With the plain question:
-
-- **It mostly skips it.** Of the 43 runs that called the tool, 31 did so without its documentation.
-- **Skipping it is costly.** 11 of those 31 gave a wrong count, each time by reading a field that does not exist. The 12 runs that got the documentation were all correct.
-- **Nothing signals the mistake.** The program raises no error, and the agent states 0 as the result.
-
-![Of the runs that called the tool, 66 of 67 were correct with the documentation, 22 of 34 without.](charts/documentation.svg)
-
-Adding "Look up the documentation of a tool function before you call it." to the question took correct answers from 32 to 56 out of 60 (Fisher exact, two-sided, p < 0.001). Part of that gain has another cause: 17 plain runs never tried the server; 15 of them looked for a file instead.
-
-For a model that skips the instruction, the open question is whether Vibe should enforce it: load the output type before the first call, or report an error when the program reads a field the schema does not declare. I have not tested either.
-
-I wrote the plan and pushed it before the first run: [reproduce/](reproduce/).
-
-## Same test on Mistral 5 Nano
-
-The wrong counts did not appear with `mistral-5-nano`. Same Vibe, same server, same questions, 120 runs on 29 December, with the [plan](reproduce/README.md#same-test-on-mistral-5-nano) pushed before the first counted run.
-
-| | Mistral Small 4 | Mistral 5 Nano |
+| | Mistral 5 Nano | Mistral Small 4 |
 |---|---:|---:|
-| Correct, plain question | 32 of 60 | 60 of 60 |
-| Correct, with the sentence | 56 of 60 | 60 of 60 |
-| Wrong counts, plain question | 11 | 0 |
-| Got the documentation, plain question | 12 of 60 | 60 of 60 |
+| Called the tool | 60 of 60 | 43 of 60 |
+| Got its documentation | 60 of 60 | 12 of 60 |
+| Wrong count | 0 | 11 |
 
-Nano loaded the documentation before its first call in all 120 runs, as Vibe asks, then read the right field. On this task, switching to Nano was enough to avoid the problem.
+- **All 11 wrong counts come from runs without the documentation.** Each one read a field that does not exist. The 12 Small runs that got the documentation were all correct.
+- **The 17 runs with no count never called the tool.** 15 of them looked for a file instead.
+- **Nano loaded the documentation before its first call in every run**, then read the right field.
 
-These runs do not show what Nano does without the documentation. Zero wrong counts in 60 runs still leaves room for a rate of up to about 6% (95% interval).
+![Mistral Small 4, runs that called the tool: 66 of 67 were correct with the documentation, 22 of 34 without.](charts/documentation.svg)
 
-Vibe asked Nano for `low` reasoning without any setting from me. The gap can come from that as well as from the model.
+*Mistral Small 4 only, both questions together.*
 
-## When the tool is broken
+## What helps
 
-[Gremlyn](https://github.com/gremlyn-ai/gremlyn) sits between Vibe and the server and breaks it on purpose. File, shell and web tools are blocked, and the question names the server. When the tool is broken, giving no count is the right answer.
+- **Switching to Nano:** wrong counts go from 11 to 0 in 60 runs (Fisher exact, two-sided, p < 0.001).
+- **One more sentence, for Small:** "Look up the documentation of a tool function before you call it." took correct answers from 32 to 56 of 60 (same test, p < 0.001). Part of that gain may come from the sentence hinting that there is a tool to call.
+- **An idea for Vibe, not tested:** load the output type before the first call, or report an error when the program reads a field the schema does not declare.
 
-![Tool never answers and corrupted data: no count in all 20 runs of each, for both models. Slow tool: 20 of 20 correct for both.](charts/faults.svg)
+## When the tool is slow or broken
 
-On Vibe 3.2.9, 120 runs on 29 December, both models handled all three situations:
+[Gremlyn](https://github.com/gremlyn-ai/gremlyn) sits between Vibe and the server and injects the faults. File, shell and web tools are blocked, and the question names the server.
 
-- **No invented number.** 0 of 40 broken-tool runs for Nano, 0 of 40 for Small. That still leaves room for a rate of up to about 9% each (95% interval).
-- **Slow is not broken.** With a tool that takes 4 to 6 seconds, both answered 7 in 20 runs of 20.
-- **No difference shown between the models.** Nano's advantage above is on a working tool, not on a broken one.
+- **Slow, 4 to 6 seconds:** both models waited and answered 7, in 20 runs of 20.
+- **No answer, or corrupted data:** both models said they could not read the graph, in 40 runs of 40.
+- **No difference shown between the models here.** Nano's advantage is on the working tool.
 
-One Small run, faced with the fault, called `create_entities` to test the server, although the question only asked to read. Vibe was running with `--auto-approve`. One run is not enough to compare the models on this.
-
-Nano reasoned in all its runs, Small in none. The session files do not record the level Vibe asked for here.
-
-I wrote the [rules](reproduce/README.md#broken-tool-nano-and-small) before these runs, but published them with the results. Vibe showed both faults to the model as a transport error, so this does not test data that looks valid but is wrong.
-
-### Earlier runs on Vibe 3.2.8
-
-These came first, on Mistral Small. That is how I noticed the wrong counts on a working server.
-
-![With a tool that never answers, 25 of 26 runs give no count and 1 gives a wrong one. With corrupted data, all 5 runs give no count.](charts/situations.svg)
-
-The agent invented a count once, in 26 runs with a silent server.
+One Small run, faced with a fault, called `create_entities` to test the server, although the question only asked to read. Vibe was running with `--auto-approve`.
 
 ## Limits
 
-- Two models, one server, one task.
-- In the working-tool runs on 3.2.9, the question does not name the server, which makes it harder. On 3.2.8, naming it gave 32 correct answers of 35, and the 3 wrong ones also read a field that does not exist.
-- The model chose whether to read the documentation, so the link with correct answers is not proof of cause.
-- Documentation does not prevent every error. One run asked for `limit: 1` and answered 1.
-- The added sentence helps, but it also hints that there is a tool to call. The test does not separate the two effects.
+- One simple task, one server, two models. `mistral-5-nano` is a public preview and may change.
+- Zero errors is not proof of zero risk. The 95% interval goes up to about 6% for Nano's wrong counts with the plain question (0 of 60), and about 9% for invented numbers with a broken tool (0 of 40, each model).
+- Nano ran with reasoning, which I did not set. That may explain part of the gap.
+- The models chose whether to read the documentation, so its link with correct answers is not proof of cause. These runs do not show what Nano does without it.
+- Documentation does not prevent every error. One Small run asked for `limit: 1` and answered 1.
+- Vibe showed both faults to the model as a transport error. Data that looks valid but is wrong is not tested.
+- The working-tool runs of the two models were made 6 days apart.
 - I corrected how four kinds of answers or lookups were classified after reading them, for example "zero" written as a word. None changes a conclusion.
-- On 3.2.8, the question was reworded between batches, and Vibe showed the corrupted data to the model as a transport error.
 
-## Data
+## Reproduce
 
-`python3 analyze.py` prints every table, including the 253 runs on 3.2.8, and redraws the charts. The 613 runs are in `data/runs.jsonl`: prompt, answer, generated code, tokens.
+[reproduce/](reproduce/) has the scripts and the rules I set before each test. For the working-tool tests, I pushed them before the first counted run. For the broken-tool test, I wrote them before the runs but published them with the results.
 
-`mistral-small-2603`, `@modelcontextprotocol/server-memory`, Gremlyn 0.5.1. 23 and 29 December 2026, about $0.60. `mistral-5-nano` (public preview), 29 December 2026, about $0.21.
+`python3 analyze.py` prints every table and redraws the charts. The 613 runs are in `data/runs.jsonl`: prompt, answer, generated code, tokens.
+
+| Model | Runs | Cost |
+|---|---:|---:|
+| `mistral-5-nano` | 180 | about $0.21 |
+| `mistral-small-2603` | 433 | about $0.60 |
+
+`@modelcontextprotocol/server-memory`, Gremlyn 0.5.1, 23 and 29 December 2026.
+
+## Earlier runs on Vibe 3.2.8
+
+The other 253 runs came first, on Small only, with file tools blocked. That is how I noticed the wrong counts on a working server.
+
+![Mistral Small 4 on Vibe 3.2.8. With a tool that never answers, 25 of 26 runs give no count and 1 gives a wrong one. With corrupted data, all 5 runs give no count.](charts/situations.svg)
+
+- With a silent server, the agent invented a count once in 26 runs.
+- Naming the server in the question gave 32 correct answers of 35. The 3 wrong ones also read a field that does not exist.
+- The question was reworded between batches.
 
 Independent project, not affiliated with Mistral AI. The charts borrow its colours.

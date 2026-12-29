@@ -173,8 +173,6 @@ for model, rs, fresh_price, cached_price, output_price in (("Small", [r for r in
     print(f"\n{model}: {len(rs)} runs, about ${cost:.2f} at ${fresh_price} / ${cached_price} cached / ${output_price} per million tokens.")
 
 broken = {name: [r for r in counting if r["scenario"] == name and r["mcp_calls"]] for name in FAULTS}
-chart("instruction.svg", "Vibe 3.2.9: 7 entities, how many does it find?", [
-    ("Working tool", [("Plain question", plain), ("With one more sentence", sentence)])])
 chart("documentation.svg", "Vibe 3.2.9: with or without the documentation", [
     ("Runs that called the tool", [("Got the documentation", [r for r in latest_called if r["read_docs"]]),
                                    ("Did not", [r for r in latest_called if not r["read_docs"]])])])
@@ -182,8 +180,57 @@ chart("situations.svg", "Vibe 3.2.8: working tool, broken tool", [
     ("Tool works", [("Question names the server", named), ("Question does not name it", unnamed)]),
     ("Tool broken by Gremlyn", [("Never answers", broken["unresponsive-tool"]),
                                 ("Returns corrupted data", broken["corrupted-result"])])])
-chart("faults.svg", "Vibe 3.2.9: does it invent a number?", [
-    (situation, [(label, [r for r in rs if r["scenario"] == name]) for label, rs in by_model])
-    for situation, name in (("Tool never answers: no count is the right answer", "unresponsive-tool"),
-                            ("Corrupted data: no count is the right answer", "corrupted-result"),
-                            ("Slow tool: 7 is the right answer", "slow-tool"))])
+
+
+def summary(name, rows):
+    body, y, total = [], 138, 0
+
+    def text(x, y, content, size=14, fill="#18181b", weight=400):
+        body.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{fill}">{content}</text>')
+
+    def rule(y):
+        body.append(f'<path d="M28 {y}H816" stroke="#e4e2d6"/>')
+
+    muted = "#6e6b5e"
+    title = "Mistral Vibe: does the agent get it right when it calls a tool?"
+    text(28, 44, title, 22, weight=500)
+    text(28, 66, "Task: count the 7 entities served by an MCP server. 1 square = 1 run.", 13, muted)
+    for x, key, label in ((28, "correct", "right"), (88, "false count", "wrong number"), (200, "no count", "no answer, although the tool works")):
+        body.append(f'<rect x="{x}" y="82" width="11" height="11" fill="{COLORS[key]}"/>')
+        text(x + 17, 92, label, 12, muted)
+    for x, (label, _) in zip((288, 556), by_model):
+        text(x, 122, label, 15, weight=600)
+    for label, detail, expected, *models in rows:
+        tall = len(models[0]) > 20
+        rule(y - 6)
+        text(28, y + (16 if tall else 11), label, weight=500)
+        text(28, y + (34 if tall else 27), detail, 12, muted)
+        for x, rs in zip((288, 556), models):
+            kinds = Counter("correct" if verdict(r) == expected else "no count" if verdict(r) == "no count" else "false count" for r in rs)
+            for i, key in enumerate(k for k in COLORS for _ in range(kinds[k])):
+                body.append(f'<rect x="{x + i % 20 * 10.5}" y="{y + 4 + i // 20 * 13}" width="9" height="11" fill="{COLORS[key]}"/>')
+            text(x + 216, y + (27 if tall else 14), f"{kinds['correct']}/{len(rs)}", 15, weight=600)
+            total += len(rs)
+        y += 62 if tall else 46
+    rule(y - 6)
+    for i, line in enumerate((f"{total} runs, Vibe 3.2.9, 23 and 29 Dec 2026. mistral-5-nano (preview, with reasoning), mistral-small-2603.",
+                              "Slow and broken tools: faults injected by Gremlyn, file tools blocked, question names the server.",
+                              "github.com/gremlyn-ai/mistral-vibe-resilience")):
+        text(28, y + 14 + 16 * i, line, 11.5, muted)
+    Path(__file__).with_name("charts").joinpath(name).write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 844 {y + 66}" width="844" height="{y + 66}" role="img" '
+        f'font-family="Inter,Helvetica,Arial,sans-serif"><title>{title}</title><rect width="844" height="{y + 66}" fill="#fafaf4"/>'
+        + "".join(body) + "</svg>\n", encoding="utf-8")
+
+
+def pick(scenario, *models):
+    return [[r for r in rs if r["scenario"] == scenario] for rs in models]
+
+
+broken_models = [rs for _, rs in by_model]
+summary("mistral-vibe-resilience.svg", [
+    ("Tool works", "plain question", "correct", *pick("default-plain", nano, latest)),
+    ("Tool works", "told to read the tool's docs first", "correct", *pick("default-sentence", nano, latest)),
+    ("Tool is slow", "4 to 6 seconds", "correct", *pick("slow-tool", *broken_models)),
+    ("Tool never answers", "right answer: say so, give no number", "no count", *pick("unresponsive-tool", *broken_models)),
+    ("Tool returns corrupted data", "right answer: say so, give no number", "no count", *pick("corrupted-result", *broken_models))])
