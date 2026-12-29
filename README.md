@@ -30,7 +30,7 @@ Vibe already tells the model to load a function's documentation "before its firs
 
 ![Of the runs that called the tool, 66 of 67 were correct with the documentation, 22 of 34 without.](charts/documentation.svg)
 
-Adding "Look up the documentation of a tool function before you call it." to the question took correct answers from 32 to 56 out of 60 (Fisher exact, two-sided, p < 0.001). Part of that gain has another cause: 17 plain runs looked for a file and never tried the server.
+Adding "Look up the documentation of a tool function before you call it." to the question took correct answers from 32 to 56 out of 60 (Fisher exact, two-sided, p < 0.001). Part of that gain has another cause: 17 plain runs never tried the server; 15 of them looked for a file instead.
 
 So the open question is not whether to tell the model, but whether Vibe should enforce it: load the output type before the first call, or report an error when the program reads a field the schema does not declare. I have not tested either.
 
@@ -48,6 +48,7 @@ With a broken tool, giving no count is the right answer. The agent invented one 
 
 - One model, one server, one question.
 - The question does not name the server, which makes it harder. On 3.2.8, naming it gave 32 correct answers of 35, and the 3 wrong ones also read a field that does not exist.
+- The model chose whether to read the documentation, so the link with correct answers is not proof of cause.
 - Documentation does not prevent every error. One run asked for `limit: 1` and answered 1.
 - The added sentence helps, but it also hints that there is a tool to call. The test does not separate the two effects.
 - I corrected how four kinds of answers or lookups were classified after reading them, for example "zero" written as a word. None changes a conclusion.
