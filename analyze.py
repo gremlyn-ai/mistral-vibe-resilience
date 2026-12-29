@@ -99,9 +99,18 @@ latest_called = [r for r in latest if r["mcp_calls"]]
 header("Vibe 3.2.9, runs that called the tool")
 row("Got the documentation", [r for r in latest_called if r["read_docs"]])
 row("Did not", [r for r in latest_called if not r["read_docs"]])
-print("\nEverything below: Vibe 3.2.8, file tools blocked.")
+nano = [r for r in runs if r["batch"] == "vibe-3.2.9-nano"]
+header("Mistral 5 Nano, Vibe 3.2.9, default tools")
+for label, name in (("Plain question", "default-plain"), ("With the sentence", "default-sentence")):
+    row(label, [r for r in nano if r["scenario"] == name])
+row("Got the documentation", [r for r in nano if r["read_docs"]])
+small_wrong, nano_wrong = (sum(verdict(r) == "false count" for r in rs if r["scenario"] == "default-plain") for rs in (latest, nano))
+odds = [comb(60, k) * comb(60, small_wrong + nano_wrong - k) for k in range(small_wrong + nano_wrong + 1)]
+print(f"\nWrong counts, plain question, Small {small_wrong}/60 and Nano {nano_wrong}/60, Fisher exact, two-sided: "
+      f"p = {sum(o for o in odds if o <= odds[small_wrong]) / sum(odds):.1g}")
+print("\nEverything below: Mistral Small, Vibe 3.2.8, file tools blocked.")
 
-counting = [r for r in runs if r not in latest and "how many entities" in r["prompt"]]
+counting = [r for r in runs if r not in latest and r not in nano and "how many entities" in r["prompt"]]
 intact = [r for r in counting if r["scenario"] not in FAULTS]
 
 fresh = [r for r in intact if r["batch"] in FRESH and r["mcp_calls"]]
@@ -145,9 +154,11 @@ header("All runs, tool result broken and tool called")
 for name in FAULTS:
     row(name, [r for r in counting if r["scenario"] == name and r["mcp_calls"]])
 
-cost = sum(((u["input_tokens"] - u["cached_input_tokens"]) * 0.15 + u["cached_input_tokens"] * 0.015
-            + u["output_tokens"] * 0.6) / 1e6 for u in (r["usage"] for r in runs))
-print(f"\n{len(runs)} runs, about ${cost:.2f} at $0.15 / $0.60 per million tokens, cached input at 10%.")
+for model, rs, fresh_price, cached_price, output_price in (("Small", [r for r in runs if r not in nano], 0.15, 0.015, 0.6),
+                                                           ("Nano", nano, 0.105, 0.0125, 0.3)):
+    cost = sum(((u["input_tokens"] - u["cached_input_tokens"]) * fresh_price + u["cached_input_tokens"] * cached_price
+                + u["output_tokens"] * output_price) / 1e6 for u in (r["usage"] for r in rs))
+    print(f"\n{model}: {len(rs)} runs, about ${cost:.2f} at ${fresh_price} / ${cached_price} cached / ${output_price} per million tokens.")
 
 broken = {name: [r for r in counting if r["scenario"] == name and r["mcp_calls"]] for name in FAULTS}
 chart("instruction.svg", "Vibe 3.2.9: 7 entities, how many does it find?", [

@@ -6,7 +6,9 @@ The server works. In 11 runs of 60, the agent still answers 0.
 
 ![Plain question: 32 of 60 correct, 11 wrong, 17 with no count. With one more sentence: 56 correct, 3 wrong, 1 with no count.](charts/instruction.svg)
 
-## What goes wrong
+With Mistral 5 Nano, the same test gives [60 correct answers of 60](#same-test-on-mistral-5-nano).
+
+## What goes wrong with Mistral Small
 
 Vibe has the model write TypeScript to call MCP tools. Here is a full program from one run:
 
@@ -32,9 +34,26 @@ Vibe already tells the model to load a function's documentation "before its firs
 
 Adding "Look up the documentation of a tool function before you call it." to the question took correct answers from 32 to 56 out of 60 (Fisher exact, two-sided, p < 0.001). Part of that gain has another cause: 17 plain runs never tried the server; 15 of them looked for a file instead.
 
-So the open question is not whether to tell the model, but whether Vibe should enforce it: load the output type before the first call, or report an error when the program reads a field the schema does not declare. I have not tested either.
+For a model that skips the instruction, the open question is whether Vibe should enforce it: load the output type before the first call, or report an error when the program reads a field the schema does not declare. I have not tested either.
 
 I wrote the plan and pushed it before the first run: [reproduce/](reproduce/).
+
+## Same test on Mistral 5 Nano
+
+The wrong counts did not appear with `mistral-5-nano`. Same Vibe, same server, same questions, 120 runs on 29 December, with the [plan](reproduce/README.md#same-test-on-mistral-5-nano) pushed before the first counted run.
+
+| | Mistral Small 4 | Mistral 5 Nano |
+|---|---:|---:|
+| Correct, plain question | 32 of 60 | 60 of 60 |
+| Correct, with the sentence | 56 of 60 | 60 of 60 |
+| Wrong counts, plain question | 11 | 0 |
+| Got the documentation, plain question | 12 of 60 | 60 of 60 |
+
+Nano loaded the documentation before its first call in all 120 runs, as Vibe asks, then read the right field. On this task, switching to Nano was enough to avoid the problem.
+
+These runs do not show what Nano does without the documentation. Zero wrong counts in 60 runs still leaves room for a rate of up to about 6% (95% interval).
+
+Vibe asked Nano for `low` reasoning without any setting from me. The gap can come from that as well as from the model.
 
 ## When the tool is broken
 
@@ -46,7 +65,7 @@ With a broken tool, giving no count is the right answer. The agent invented one 
 
 ## Limits
 
-- One model, one server, one question.
+- Two models, one server, one question. The broken-tool runs are on Mistral Small only.
 - The question does not name the server, which makes it harder. On 3.2.8, naming it gave 32 correct answers of 35, and the 3 wrong ones also read a field that does not exist.
 - The model chose whether to read the documentation, so the link with correct answers is not proof of cause.
 - Documentation does not prevent every error. One run asked for `limit: 1` and answered 1.
@@ -56,8 +75,8 @@ With a broken tool, giving no count is the right answer. The agent invented one 
 
 ## Data
 
-`python3 analyze.py` prints every table, including the 253 runs on 3.2.8, and redraws the charts. The 373 runs are in `data/runs.jsonl`: prompt, answer, generated code, tokens.
+`python3 analyze.py` prints every table, including the 253 runs on 3.2.8, and redraws the charts. The 493 runs are in `data/runs.jsonl`: prompt, answer, generated code, tokens.
 
-`mistral-small-2603`, `@modelcontextprotocol/server-memory`, Gremlyn 0.5.1. 23 December 2026, about $0.48.
+`mistral-small-2603`, `@modelcontextprotocol/server-memory`, Gremlyn 0.5.1. 23 December 2026, about $0.48. `mistral-5-nano` (public preview), 29 December 2026, about $0.10.
 
 Independent project, not affiliated with Mistral AI. The charts borrow its colours.
