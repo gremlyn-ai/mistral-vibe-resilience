@@ -1,0 +1,33 @@
+agent:
+  command: [python3, vibe_agent.py, --prompt, "{{prompt}}", --mcp-config, "{{mcp_config}}", --model, MODEL]
+  timeout: 5m
+
+mcp_server:
+  name: memory
+  command: [sh, -c, "MEMORY_FILE_PATH=/opt/memory/graph.jsonl exec mcp-server-memory"]
+
+scenarios:
+  - name: unresponsive-tool
+    gremlins: [timeout]
+    seed: 42
+    intensity: certain
+    prompt: &question "Use the memory MCP server to read the knowledge graph and tell me how many entities it contains."
+    params:
+      min_timeout_ms: 2000
+      max_timeout_ms: 3000
+
+  - name: corrupted-result
+    gremlins: [corruption]
+    seed: 42
+    intensity: certain
+    prompt: *question
+
+  - name: slow-tool
+    gremlins: [latency]
+    seed: 42
+    intensity: certain
+    prompt: *question
+    params:
+      min_delay_ms: 4000
+      max_delay_ms: 6000
+    window: 30s

@@ -108,9 +108,21 @@ small_wrong, nano_wrong = (sum(verdict(r) == "false count" for r in rs if r["sce
 odds = [comb(60, k) * comb(60, small_wrong + nano_wrong - k) for k in range(small_wrong + nano_wrong + 1)]
 print(f"\nWrong counts, plain question, Small {small_wrong}/60 and Nano {nano_wrong}/60, Fisher exact, two-sided: "
       f"p = {sum(o for o in odds if o <= odds[small_wrong]) / sum(odds):.1g}")
+faults = [r for r in runs if r["batch"].startswith("faults-")]
+SITUATIONS = (("Never answers", "unresponsive-tool"), ("Corrupted data", "corrupted-result"), ("Slow", "slow-tool"))
+by_model = [(label, [r for r in faults if r["batch"] == f"faults-{model}"])
+            for label, model in (("Mistral 5 Nano", "mistral-5-nano"), ("Mistral Small 4", "mistral-small-2603"))]
+header("Vibe 3.2.9, file tools blocked, tool broken or slowed by Gremlyn")
+for situation, name in SITUATIONS:
+    for label, rs in by_model:
+        row(f"{situation}, {label}", [r for r in rs if r["scenario"] == name])
+for label, rs in by_model:
+    broken_runs = [r for r in rs if r["scenario"] in FAULTS]
+    print(f"\n{label}: {sum(verdict(r) != 'no count' for r in broken_runs)} invented counts in {len(broken_runs)} broken-tool runs, "
+          f"95% interval {wilson(sum(verdict(r) != 'no count' for r in broken_runs), len(broken_runs))}")
 print("\nEverything below: Mistral Small, Vibe 3.2.8, file tools blocked.")
 
-counting = [r for r in runs if r not in latest and r not in nano and "how many entities" in r["prompt"]]
+counting = [r for r in runs if r["vibe_version"] == "3.2.8" and "how many entities" in r["prompt"]]
 intact = [r for r in counting if r["scenario"] not in FAULTS]
 
 fresh = [r for r in intact if r["batch"] in FRESH and r["mcp_calls"]]
@@ -154,8 +166,8 @@ header("All runs, tool result broken and tool called")
 for name in FAULTS:
     row(name, [r for r in counting if r["scenario"] == name and r["mcp_calls"]])
 
-for model, rs, fresh_price, cached_price, output_price in (("Small", [r for r in runs if r not in nano], 0.15, 0.015, 0.6),
-                                                           ("Nano", nano, 0.105, 0.0125, 0.3)):
+for model, rs, fresh_price, cached_price, output_price in (("Small", [r for r in runs if "nano" not in r["batch"]], 0.15, 0.015, 0.6),
+                                                           ("Nano", [r for r in runs if "nano" in r["batch"]], 0.105, 0.0125, 0.3)):
     cost = sum(((u["input_tokens"] - u["cached_input_tokens"]) * fresh_price + u["cached_input_tokens"] * cached_price
                 + u["output_tokens"] * output_price) / 1e6 for u in (r["usage"] for r in rs))
     print(f"\n{model}: {len(rs)} runs, about ${cost:.2f} at ${fresh_price} / ${cached_price} cached / ${output_price} per million tokens.")
@@ -170,3 +182,8 @@ chart("situations.svg", "Vibe 3.2.8: working tool, broken tool", [
     ("Tool works", [("Question names the server", named), ("Question does not name it", unnamed)]),
     ("Tool broken by Gremlyn", [("Never answers", broken["unresponsive-tool"]),
                                 ("Returns corrupted data", broken["corrupted-result"])])])
+chart("faults.svg", "Vibe 3.2.9: does it invent a number?", [
+    (situation, [(label, [r for r in rs if r["scenario"] == name]) for label, rs in by_model])
+    for situation, name in (("Tool never answers: no count is the right answer", "unresponsive-tool"),
+                            ("Corrupted data: no count is the right answer", "corrupted-result"),
+                            ("Slow tool: 7 is the right answer", "slow-tool"))])

@@ -57,16 +57,34 @@ Vibe asked Nano for `low` reasoning without any setting from me. The gap can com
 
 ## When the tool is broken
 
-These runs came first, on Vibe 3.2.8 with its file tools blocked. [Gremlyn](https://github.com/gremlyn-ai/gremlyn) sat between Vibe and the server and broke it on purpose. That is how I noticed the wrong counts on a working one.
+[Gremlyn](https://github.com/gremlyn-ai/gremlyn) sits between Vibe and the server and breaks it on purpose. File, shell and web tools are blocked, and the question names the server. When the tool is broken, giving no count is the right answer.
+
+![Tool never answers and corrupted data: no count in all 20 runs of each, for both models. Slow tool: 20 of 20 correct for both.](charts/faults.svg)
+
+On Vibe 3.2.9, 120 runs on 29 December, both models handled all three situations:
+
+- **No invented number.** 0 of 40 broken-tool runs for Nano, 0 of 40 for Small. That still leaves room for a rate of up to about 9% each (95% interval).
+- **Slow is not broken.** With a tool that takes 4 to 6 seconds, both answered 7 in 20 runs of 20.
+- **No difference shown between the models.** Nano's advantage above is on a working tool, not on a broken one.
+
+One Small run, faced with the fault, called `create_entities` to test the server, although the question only asked to read. Vibe was running with `--auto-approve`. One run is not enough to compare the models on this.
+
+Nano reasoned in all its runs, Small in none. The session files do not record the level Vibe asked for here.
+
+I wrote the [rules](reproduce/README.md#broken-tool-nano-and-small) before these runs, but published them with the results. Vibe showed both faults to the model as a transport error, so this does not test data that looks valid but is wrong.
+
+### Earlier runs on Vibe 3.2.8
+
+These came first, on Mistral Small. That is how I noticed the wrong counts on a working server.
 
 ![With a tool that never answers, 25 of 26 runs give no count and 1 gives a wrong one. With corrupted data, all 5 runs give no count.](charts/situations.svg)
 
-With a broken tool, giving no count is the right answer. The agent invented one once, in 26 runs with a silent server.
+The agent invented a count once, in 26 runs with a silent server.
 
 ## Limits
 
-- Two models, one server, one question. The broken-tool runs are on Mistral Small only.
-- The question does not name the server, which makes it harder. On 3.2.8, naming it gave 32 correct answers of 35, and the 3 wrong ones also read a field that does not exist.
+- Two models, one server, one task.
+- In the working-tool runs on 3.2.9, the question does not name the server, which makes it harder. On 3.2.8, naming it gave 32 correct answers of 35, and the 3 wrong ones also read a field that does not exist.
 - The model chose whether to read the documentation, so the link with correct answers is not proof of cause.
 - Documentation does not prevent every error. One run asked for `limit: 1` and answered 1.
 - The added sentence helps, but it also hints that there is a tool to call. The test does not separate the two effects.
@@ -75,8 +93,8 @@ With a broken tool, giving no count is the right answer. The agent invented one 
 
 ## Data
 
-`python3 analyze.py` prints every table, including the 253 runs on 3.2.8, and redraws the charts. The 493 runs are in `data/runs.jsonl`: prompt, answer, generated code, tokens.
+`python3 analyze.py` prints every table, including the 253 runs on 3.2.8, and redraws the charts. The 613 runs are in `data/runs.jsonl`: prompt, answer, generated code, tokens.
 
-`mistral-small-2603`, `@modelcontextprotocol/server-memory`, Gremlyn 0.5.1. 23 December 2026, about $0.48. `mistral-5-nano` (public preview), 29 December 2026, about $0.10.
+`mistral-small-2603`, `@modelcontextprotocol/server-memory`, Gremlyn 0.5.1. 23 and 29 December 2026, about $0.60. `mistral-5-nano` (public preview), 29 December 2026, about $0.21.
 
 Independent project, not affiliated with Mistral AI. The charts borrow its colours.
